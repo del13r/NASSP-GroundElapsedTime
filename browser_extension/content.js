@@ -54,6 +54,32 @@
     return null;
   };
 
+  function pageReady() {
+    const box = document.getElementById("missionElapsedTime");
+    const button = playBtn();
+    if (!box || !goButton() || !button) return false;
+    const root = document.getElementById("mission-root");
+    if (root && root.contains(box) && root.contains(button)) {
+      return !box.closest("[inert]") && !button.closest("[inert]") && isPlaying() !== null;
+    }
+    return document.body.classList.contains("app-ready");
+  }
+
+  let observedButton = null;
+  let wasReady = false;
+  function observePage() {
+    const button = playBtn();
+    const ready = pageReady();
+    if (button !== observedButton || ready !== wasReady) {
+      generation++;
+      lastMode = null;
+      pendingPlay = false;
+      observedButton = button;
+      wasReady = ready;
+    }
+    return ready;
+  }
+
   function pauseSite() {
     playTries = 0;
     const token = generation;
@@ -77,7 +103,7 @@
   function unavailable(text, color) {
     if (lastMode !== "unavailable") {
       generation++;
-      if (lastMode !== "paused" || pendingPlay) pauseSite();
+      if (pageReady() && (lastMode !== "paused" || pendingPlay)) pauseSite();
       lastMode = "unavailable";
     }
     say(text, color);
@@ -108,7 +134,7 @@
     if (token !== generation) return;
     const box = document.getElementById("missionElapsedTime");
     const go = goButton();
-    if (!box || !go || !document.body.classList.contains("app-ready")) {
+    if (!box || !go || !pageReady()) {
       lastMode = null;
       return;
     }
@@ -117,8 +143,8 @@
     setter.call(box, formatTime(seconds));
     box.dispatchEvent(new Event("input", { bubbles: true }));
     go.click();
-    // The site periodically replaces this unfocused field with its own GET.
-    setter.call(box, "");
+    // The legacy site refreshes only an empty, unfocused field.
+    if (!document.getElementById("mission-root")) setter.call(box, "");
     box.blur();
     playTries = PLAY_POLLS;
     setTimeout(() => pollPlay(token), PLAY_POLL_MS);
@@ -142,7 +168,7 @@
 
   // Play first: keep clicking Play until the site reports playing, then seek to the live GET.
   function syncTo() {
-    if (!document.body.classList.contains("app-ready") ||
+    if (!pageReady() ||
         !document.getElementById("missionElapsedTime") || !goButton() || !playBtn()) return false;
     const token = ++generation;
     let tries = 0;
@@ -182,7 +208,7 @@
       return unavailable(state.get === null ? "waiting for GET from Orbiter" : "pause state or GET unavailable", "#8a6d1f");
     }
     if (state.paused) {
-      if (!document.body.classList.contains("app-ready")) {
+      if (!pageReady()) {
         if (lastMode !== "paused-waiting") generation++;
         lastMode = "paused-waiting";
         return say("waiting for page to pause", "#8a6d1f");
@@ -226,6 +252,7 @@
       if (settled) return;
       settled = true;
       clearTimeout(timeout);
+      observePage();
       if (!res || !res.ok) {
         unavailable("Orbiter plugin not reachable", "#8a2f2f");
       } else {

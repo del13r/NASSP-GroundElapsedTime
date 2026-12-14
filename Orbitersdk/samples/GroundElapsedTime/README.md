@@ -12,10 +12,15 @@ The browser extension uses HTTP independently of the speech application.
    enable Developer mode, choose **Load unpacked**, and select this repository's
    `browser_extension` folder.
 3. Open an Apollo 11, 13 or 17 page at `https://apolloinrealtime.org/`.
-   A badge reports the sync state. The browser and Orbiter may start in either
-   order. While Orbiter is paused, the page is paused; at other than 1x it
+   Choose an entry option on the mission's opening screen; synchronization
+   waits until the mission controls are available. A badge reports the sync
+   state. The browser and Orbiter may start in either order. While Orbiter is
+   paused, the page is paused; at other than 1x it
    continues playing without sync and seeks to Orbiter when 1x resumes.
    When the plugin or a valid snapshot is unavailable, the page is held.
+
+After updating the unpacked extension, reload it on the extensions page and
+reload any open mission tabs.
 
 Click the extension's toolbar icon to set the **site offset in seconds**.
 It is saved in that browser's extension storage and added to the published GET

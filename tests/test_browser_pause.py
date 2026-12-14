@@ -451,3 +451,98 @@ window.chrome = {runtime: {sendMessage: (_msg, cb) => cb({
   if (clicks !== 0 || seeks !== 2 || target !== "00:02:10")
     throw new Error("offset did not resync the playing site: " + target);
 """)
+
+
+@pytest.mark.skipif(os.name != "nt" or not CHROME.exists(), reason="Chrome required")
+def test_current_site_waits_for_splash_and_seeks_controlled_form(tmp_path):
+    run_browser_test(tmp_path, """
+document.body.classList.remove("app-ready");
+let callback;
+window.chrome = {runtime: {sendMessage: (_msg, cb) => { callback = cb; }}};
+const running = {get: 186634, accel: 1, running: true, paused: false, seq: 1};
+""", """
+  const app = document.querySelector("[role=application]");
+  const input = document.getElementById("missionElapsedTime");
+  let submitted = "";
+  input.form.addEventListener("submit", event => {
+    event.preventDefault();
+    submitted = input.value;
+    // The React form clears its edit state and renders the submitted time.
+    input.value = submitted;
+  });
+  callback({ok: true, state: running});
+  if (clicks || seeks) throw new Error("acted while splash made the app inert");
+  app.removeAttribute("inert");
+  button.setAttribute("aria-label", "Pause"); // splash entry starts playback
+  runTimer(250);
+  callback({ok: true, state: running});
+  runTimer(500);
+  if (clicks || seeks !== 1 || submitted !== "51:50:34" || input.value !== submitted)
+    throw new Error("controlled GET form was not submitted correctly: " + submitted + ", " + input.value);
+  runTimer(500);
+  if (!document.documentElement.lastElementChild.textContent.includes("synced to"))
+    throw new Error("current site GET was not confirmed");
+""", markup="""
+<div id="mission-root"><div role="application" inert>
+  <button id="playPauseBtn" aria-label="Play" aria-pressed="false">Play</button>
+  <form><input id="missionElapsedTime" name="get" value="-00:01:00">
+  <button id="GETBtn" type="submit">GO</button></form>
+</div><section role="dialog" aria-labelledby="missionSplashTitle">
+  <h1 id="missionSplashTitle">Apollo</h1>
+</section></div><pre id="result">NOT RUN</pre>
+""")
+
+
+@pytest.mark.skipif(os.name != "nt" or not CHROME.exists(), reason="Chrome required")
+def test_current_site_holds_after_splash_when_plugin_unavailable(tmp_path):
+    run_browser_test(tmp_path, """
+document.body.classList.remove("app-ready");
+let callback;
+window.chrome = {runtime: {sendMessage: (_msg, cb) => { callback = cb; }}};
+""", """
+  callback({ok: false});
+  if (clicks) throw new Error("acted before entering mission");
+  document.querySelector("[role=application]").removeAttribute("inert");
+  button.setAttribute("aria-label", "Pause"); // entering starts playback
+  runTimer(250);
+  callback({ok: false});
+  if (clicks !== 1 || button.getAttribute("aria-label") !== "Play")
+    throw new Error("unavailable plugin did not hold newly entered mission");
+  runTimer(250);
+  callback({ok: false});
+  if (clicks !== 1) throw new Error("repeated unavailable toggled playback");
+""", markup="""
+<div id="mission-root"><div role="application" inert>
+  <button id="playPauseBtn" aria-label="Play" aria-pressed="false">Play</button>
+  <form><input id="missionElapsedTime" name="get">
+  <button id="GETBtn" type="submit">GO</button></form>
+</div></div><pre id="result">NOT RUN</pre>
+""")
+
+
+@pytest.mark.skipif(os.name != "nt" or not CHROME.exists(), reason="Chrome required")
+def test_current_site_resyncs_after_mission_controls_are_replaced(tmp_path):
+    run_browser_test(tmp_path, """
+document.body.classList.remove("app-ready");
+let callback;
+window.chrome = {runtime: {sendMessage: (_msg, cb) => { callback = cb; }}};
+const running = {get: 100, accel: 1, running: true, paused: false, seq: 1};
+""", """
+  const input = document.getElementById("missionElapsedTime");
+  input.form.addEventListener("submit", event => { event.preventDefault(); input.value = "00:01:40"; });
+  callback({ok: true, state: running});
+  runTimer(500);
+  runTimer(500); // confirm first mission
+  const replacement = button.cloneNode(true);
+  button.replaceWith(replacement);
+  runTimer(250);
+  callback({ok: true, state: running});
+  runTimer(500);
+  if (seeks !== 2) throw new Error("replacement mission was not resynced");
+""", markup="""
+<div id="mission-root"><div role="application">
+  <button id="playPauseBtn" aria-label="Pause" aria-pressed="true">Pause</button>
+  <form><input id="missionElapsedTime" name="get">
+  <button id="GETBtn" type="submit">GO</button></form>
+</div></div><pre id="result">NOT RUN</pre>
+""")
